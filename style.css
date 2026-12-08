@@ -974,3 +974,50 @@ body.sem-rolagem { overflow: hidden; }
 .bloco-importar .tabela { margin-top: 6px; }
 .botao.secundario.botao-excluir { color: var(--cor-erro); border-color: var(--cor-erro); }
 .botao.secundario.botao-excluir svg { width: 16px; height: 16px; }
+
+/* ---------- v3.8: seleção de vários arquivos e ações em lote ---------- */
+.selecionar-todos { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; margin-bottom: 2px; }
+.selecionar-todos input, .caixa-selecao input { width: 22px; height: 22px; margin: 0; accent-color: var(--cor-primaria); cursor: pointer; }
+.item-arquivo.selecionavel { display: flex; align-items: flex-start; gap: 12px; }
+.item-arquivo.selecionavel .item-link { flex: 1; min-width: 0; color: inherit; text-decoration: none; display: block; }
+.item-arquivo.selecionavel:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
+.caixa-selecao { display: flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; margin: -4px 0 -4px -4px; cursor: pointer; }
+.item-arquivo.selecionado { background: #eef3ff; border-color: var(--cor-primaria); }
+.barra-lote {
+  position: sticky; top: 8px; z-index: 20; margin: 10px 0 12px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
+  background: var(--cor-primaria); color: #fff; border-radius: 14px; padding: 10px 14px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, .25);
+}
+.barra-lote[hidden] { display: none; }
+.barra-lote .lote-qtd { font-size: 1.05rem; padding: 0 4px; }
+.barra-lote .lote-divisor { width: 1px; height: 28px; background: rgba(255, 255, 255, .35); }
+.barra-lote .lote-rotulo { opacity: .9; }
+.barra-lote .lote-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.barra-lote .espaco { flex: 1 1 8px; }
+.botao-lote {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: #fff; font: inherit; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+}
+.botao-lote svg { width: 18px; height: 18px; }
+.botao-lote:disabled { opacity: .6; cursor: wait; }
+.botao-lote.motorista { color: #1d4ed8; }
+.botao-lote.cd { color: #8a4b14; }
+.botao-lote.entregue { color: var(--cor-ok); }
+.botao-lote.excluir { background: #dc2626; color: #fff; }
+.botao-lote.limpar { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .5); }
+.chips-lote { margin-bottom: 12px; max-height: 160px; overflow: auto; }
+@media (max-width: 800px) {
+  /* No celular as ações ficam embaixo, no lugar da barra de navegação */
+  .barra-lote {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 30; margin: 0; border-radius: 16px 16px 0 0;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+  }
+  .barra-lote .lote-divisor, .barra-lote .lote-rotulo, .barra-lote .espaco { display: none; }
+  .barra-lote .lote-qtd { flex: 1 1 100%; }
+  .barra-lote .lote-botoes { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .barra-lote .botao-lote { justify-content: center; padding: 0 8px; font-size: .9rem; }
+  .barra-lote .botao-lote.excluir, .barra-lote .botao-lote.limpar { flex: 1 1 40%; justify-content: center; }
+  body.com-barra-lote .barra-inferior { display: none; }
+  body.com-barra-lote main, body.com-barra-lote .conteudo { padding-bottom: 200px; }
+}

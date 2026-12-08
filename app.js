@@ -74,7 +74,7 @@
   }
 
   // Versão do app (aparece no rodapé do menu). Atualizar a cada nova versão.
-  const VERSAO_APP = '3.7.0';
+  const VERSAO_APP = '3.8.0';
 
   function toast(mensagem, erro) {
     let caixa = document.getElementById('avisos-flutuantes');
@@ -202,7 +202,7 @@
         corpoHtml +
         '<div class="rodape">' +
           (opcoes.extraRodape || '') +
-          '<button type="button" class="botao secundario" data-fechar>' + esc(opcoes.textoCancelar || 'Cancelar') + '</button>' +
+          (opcoes.semCancelar ? '' : '<button type="button" class="botao secundario" data-fechar>' + esc(opcoes.textoCancelar || 'Cancelar') + '</button>') +
           '<button type="submit" class="botao">' + esc(opcoes.textoSalvar || 'Salvar') + '</button>' +
         '</div>' +
       '</form>';
@@ -210,7 +210,7 @@
     const form = fundo.querySelector('form');
     const fechar = function () { fundo.remove(); };
     const cancelar = function () { fechar(); if (opcoes.aoCancelar) opcoes.aoCancelar(); };
-    fundo.querySelector('[data-fechar]').onclick = cancelar;
+    if (fundo.querySelector('[data-fechar]')) fundo.querySelector('[data-fechar]').onclick = cancelar;
     fundo.addEventListener('mousedown', function (e) { if (e.target === fundo) cancelar(); });
     form.onsubmit = async function (e) {
       e.preventDefault();
@@ -526,6 +526,7 @@
     clearInterval(Estado.timerRota);
     Estado.aoVoltar = null;
     Estado.montarRota = null;
+    document.body.classList.remove('com-barra-lote');
     const conteudo = montarLayout(rota);
     ROTAS[rota](conteudo);
   }
@@ -658,6 +659,14 @@
         (marcas.length ? '<div class="lista-chips">' + marcas.join('') + '</div>' : '');
       const classe = 'item-arquivo' + (t.atrasado || t.volumes_pendentes || t.ocorrencia ? ' alerta' : '');
       const link = '#/registrar?arq=' + encodeURIComponent(t.arquivo);
+      if (opcoes.selecao) {
+        // Lista com caixinhas (seleção de vários arquivos para ações em lote)
+        const marcado = opcoes.selecao.has(String(t.arquivo));
+        return '<div class="' + classe + ' selecionavel' + (marcado ? ' selecionado' : '') + '" data-item="' + esc(t.arquivo) + '">' +
+          '<label class="caixa-selecao"><input type="checkbox" data-sel="' + esc(t.arquivo) + '"' + (marcado ? ' checked' : '') +
+            ' aria-label="Selecionar arquivo ' + esc(t.arquivo) + '"></label>' +
+          '<a class="item-link" href="' + link + '">' + conteudo + '</a></div>';
+      }
       if (acoesMotorista) {
         // Só o botão que faz sentido onde o motorista está: no CD → "Deixar no CD"; na loja de destino → "Entregue"
         return '<div class="' + classe + ' com-acao aqui"><a class="item-link" href="' + link + '">' + conteudo + '</a>' +
@@ -2827,6 +2836,137 @@
     const saida = el.querySelector('.resultado-lista');
     let ultimo = null;
     let pedido = 0;
+    // Seleção de vários arquivos (v3.8): adm, CEO e motorista marcam a situação; adm e CEO também excluem.
+    const podeLote = ['ADM', 'CEO', 'MOTORISTA'].indexOf(Estado.usuario.perfil) >= 0;
+    const selecionados = new Set();
+
+    const atualizarSelecao = function () {
+      if (!podeLote || !ultimo) return;
+      const visiveis = ultimo.r.itens.map(function (t) { return String(t.arquivo); });
+      saida.querySelectorAll('[data-item]').forEach(function (item) {
+        const marcado = selecionados.has(item.getAttribute('data-item'));
+        item.classList.toggle('selecionado', marcado);
+        const caixa = item.querySelector('[data-sel]');
+        if (caixa) caixa.checked = marcado;
+      });
+      const todos = saida.querySelector('[data-sel-todos]');
+      if (todos) {
+        todos.checked = visiveis.length > 0 && visiveis.every(function (a) { return selecionados.has(a); });
+        todos.indeterminate = !todos.checked && selecionados.size > 0;
+      }
+      const barra = saida.querySelector('.barra-lote');
+      if (!barra) return;
+      barra.hidden = selecionados.size === 0;
+      document.body.classList.toggle('com-barra-lote', selecionados.size > 0);
+      barra.innerHTML = selecionados.size === 0 ? '' :
+        '<span class="lote-qtd"><b>' + selecionados.size + '</b> selecionado(s)</span>' +
+        '<span class="lote-divisor"></span>' +
+        '<span class="lote-rotulo">Marcar como:</span>' +
+        '<div class="lote-botoes">' +
+          '<button type="button" class="botao-lote motorista" data-lote="COM_MOTORISTA">' + ICONES.caminhao + 'Com motorista</button>' +
+          '<button type="button" class="botao-lote cd" data-lote="NO_CD">' + ICONES.armazem + 'No CD</button>' +
+          '<button type="button" class="botao-lote entregue" data-lote="ENTREGUE">' + ICONES.certo + 'Entregue</button>' +
+        '</div>' +
+        '<span class="espaco"></span>' +
+        (ehAdmOuCeo() ? '<button type="button" class="botao-lote excluir" data-lote-excluir>' + ICONES.lixeira + 'Excluir</button>' : '') +
+        '<button type="button" class="botao-lote limpar" data-lote-limpar>Limpar</button>';
+    };
+
+    const listaSelecionada = function () {
+      return Array.from(selecionados).sort(function (a, b) { return Number(a) - Number(b); });
+    };
+    const chipsArquivos = function (lista) {
+      return '<div class="lista-chips chips-lote">' + lista.slice(0, 60).map(function (a) { return '<span class="selo">' + esc(a) + '</span>'; }).join('') +
+        (lista.length > 60 ? '<span class="selo">+' + (lista.length - 60) + '</span>' : '') + '</div>';
+    };
+    const depoisDoLote = function (r) {
+      toast(r.mensagem, r.erros && r.erros.length > 0);
+      if (r.erros && r.erros.length) {
+        abrirJanela('Arquivos que não foram alterados',
+          '<div class="mensagem aviso"><ul class="lista-avisos">' + r.erros.map(function (e) {
+            return '<li><b>' + esc(e.arquivo) + ':</b> ' + esc(e.erro) + '</li>'; }).join('') + '</ul></div>',
+          { textoSalvar: 'Entendi', semCancelar: true, aoSalvar: async function () {} });
+      }
+      selecionados.clear();
+      buscar();
+    };
+
+    const marcarLote = async function (status, botao) {
+      const arquivos = listaSelecionada();
+      const nome = (NOMES_STATUS[status] || {}).titulo || status;
+      if (botao) botao.disabled = true;
+      let previa;
+      try {
+        previa = await chamar('registrarLote', { arquivos: arquivos, status: status });
+      } catch (erro) {
+        toast(erro.message, true);
+        if (botao) botao.disabled = false;
+        return;
+      }
+      if (botao) botao.disabled = false;
+      const r = previa.resumo;
+      const ignorar = [];
+      if (r.ja_estao.length) ignorar.push(r.ja_estao.length + ' já estão como "' + nome + '": ' + r.ja_estao.join(', '));
+      if (r.bloqueados.length) ignorar.push(r.bloqueados.length + ' já foram entregues (só o administrador altera): ' + r.bloqueados.join(', '));
+      if (r.nao_encontrados.length) ignorar.push(r.nao_encontrados.length + ' não foram encontrados: ' + r.nao_encontrados.join(', '));
+      if (!r.marcar.length) {
+        abrirJanela('Nada para marcar', '<div class="mensagem info"><ul class="lista-avisos">' + ignorar.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>',
+          { textoSalvar: 'Entendi', semCancelar: true, aoSalvar: async function () {} });
+        return;
+      }
+      abrirJanela('Marcar ' + r.marcar.length + ' arquivo(s) como "' + nome + '"?',
+        chipsArquivos(r.marcar) +
+        (r.pula_etapa.length ? '<div class="mensagem aviso">' + r.pula_etapa.length + ' arquivo(s) vão pular uma etapa do caminho normal: ' + esc(r.pula_etapa.join(', ')) + '.</div>' : '') +
+        (ignorar.length ? '<div class="mensagem info"><b>Serão ignorados:</b><ul class="lista-avisos">' + ignorar.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' : '') +
+        '<p class="descricao">Todos os volumes de cada arquivo são marcados. O registro entra no histórico de cada arquivo com o seu nome.</p>',
+        {
+          textoSalvar: 'Marcar ' + r.marcar.length + ' arquivo(s)',
+          aoSalvar: async function () {
+            const final = await chamar('registrarLote', { arquivos: r.marcar, status: status, confirmar: true });
+            depoisDoLote(final);
+          }
+        });
+    };
+
+    const excluirLote = function () {
+      const arquivos = listaSelecionada();
+      abrirJanela('Excluir ' + arquivos.length + ' arquivo(s)?',
+        chipsArquivos(arquivos) +
+        '<div class="mensagem aviso">Eles saem de todas as listas e painéis. O histórico fica guardado e a importação do USE não traz de volta.</div>' +
+        '<div class="campo"><label>Motivo (vale para todos)</label><textarea name="motivo" maxlength="300" placeholder="Ex.: transferências canceladas no USE" required></textarea></div>',
+        {
+          textoSalvar: 'Excluir ' + arquivos.length + ' arquivo(s)',
+          aoAbrir: function (f) { f.querySelector('button[type=submit]').classList.add('perigo'); },
+          aoSalvar: async function (f) {
+            const motivo = f.motivo.value.trim();
+            if (motivo.length < 3) throw new Error('Informe o motivo da exclusão.');
+            depoisDoLote(await chamar('excluirLote', { arquivos: arquivos, motivo: motivo }));
+          }
+        });
+    };
+
+    if (podeLote) {
+      saida.addEventListener('change', function (e) {
+        const caixa = e.target.closest('[data-sel]');
+        if (caixa) {
+          const a = caixa.getAttribute('data-sel');
+          if (caixa.checked) selecionados.add(a); else selecionados.delete(a);
+          atualizarSelecao();
+          return;
+        }
+        if (e.target.closest('[data-sel-todos]') && ultimo) {
+          const marcar = e.target.checked;
+          ultimo.r.itens.forEach(function (t) { if (marcar) selecionados.add(String(t.arquivo)); else selecionados.delete(String(t.arquivo)); });
+          atualizarSelecao();
+        }
+      });
+      saida.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-lote]');
+        if (b) { marcarLote(b.getAttribute('data-lote'), b); return; }
+        if (e.target.closest('[data-lote-excluir]')) { excluirLote(); return; }
+        if (e.target.closest('[data-lote-limpar]')) { selecionados.clear(); atualizarSelecao(); }
+      });
+    }
 
     const filtrosAtuais = function () {
       const p = lerPeriodo(form);
@@ -2846,15 +2986,23 @@
         const r = await chamar('listarTransferencias', filtros);
         if (meu !== pedido) return;
         ultimo = { filtros: filtros, r: r };
+        // Seleção: fica só o que continua na lista
+        const naLista = {};
+        r.itens.forEach(function (t) { naLista[String(t.arquivo)] = true; });
+        Array.from(selecionados).forEach(function (a) { if (!naLista[a]) selecionados.delete(a); });
         const abertos = r.itens.filter(function (t) { return t.status !== 'ENTREGUE'; }).length;
         const atencao = r.itens.filter(function (t) { return (t.status !== 'ENTREGUE' && t.atrasado) || t.volumes_pendentes > 0 || t.ocorrencia; }).length;
         saida.innerHTML =
+          (podeLote && r.itens.length ? '<label class="selecionar-todos"><input type="checkbox" data-sel-todos> Selecionar todos' +
+            (r.limitado ? ' (os ' + r.itens.length + ' mostrados)' : '') + '</label>' : '') +
           '<div class="resumo-lista"><b>' + r.total + '</b> arquivo(s) · ' + abertos + ' em aberto · ' + (r.itens.length - abertos) + ' entregue(s)' +
             (atencao ? ' · <span class="texto-erro">' + atencao + ' precisam de atenção</span>' : '') +
             (r.limitado ? '<br><small>Mostrando os ' + r.itens.length + ' mais recentes. Use os filtros para refinar.</small>' : '') +
             (r.arquivo_morto === false && (!filtros.situacao || filtros.situacao === 'ENTREGUE')
               ? '<br><small>Entregues há mais de ' + esc(r.dias_arquivo_morto) + ' dias ficam no arquivo morto. Para vê-los, pesquise o número ou escolha "Todo o período" ou um período mais antigo.</small>' : '') + '</div>' +
-          listaArquivosHtml(r.itens, 'ambos', 'Nenhum arquivo encontrado com esses filtros.');
+          (podeLote ? '<div class="barra-lote" hidden></div>' : '') +
+          listaArquivosHtml(r.itens, 'ambos', 'Nenhum arquivo encontrado com esses filtros.', podeLote ? { selecao: selecionados } : null);
+        atualizarSelecao();
       } catch (erro) {
         if (meu === pedido) saida.innerHTML = '<div class="mensagem erro">' + esc(erro.message) + '</div>';
       }
