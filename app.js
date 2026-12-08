@@ -74,7 +74,7 @@
   }
 
   // Versão do app (aparece no rodapé do menu). Atualizar a cada nova versão.
-  const VERSAO_APP = '3.6.0';
+  const VERSAO_APP = '3.7.0';
 
   function toast(mensagem, erro) {
     let caixa = document.getElementById('avisos-flutuantes');
@@ -3210,10 +3210,10 @@
   function paginaImportar(el) {
     el.innerHTML =
       '<h2>Importar do USE</h2>' +
-      '<p class="descricao">Traz para o Rastreia as transferências que estão aguardando coleta no USE. Os arquivos novos entram como <b>Separada na loja</b>; os que já existem não são repetidos.</p>' +
+      '<p class="descricao">Atualiza o Rastreia com o relatório de transferências do USE: os arquivos novos aguardando coleta entram como <b>Separada na loja</b>, e os que já foram <b>baixados na loja de destino</b> são marcados como <b>Entregue no destino</b>. Nada é repetido.</p>' +
       '<div class="cartao">' +
         '<ol class="passos-importar">' +
-          '<li>No USE, gere o <b>Relatório de Transferência</b> só com os <b>pendentes</b>, no modelo <b>por produtos</b>.</li>' +
+          '<li>No USE, gere o <b>Relatório de Transferência</b> no modelo <b>por produtos</b>: só os pendentes, ou todos (pendentes e baixados) de um período.</li>' +
           '<li>Exporte em <b>Excel (.xlsx)</b>.</li>' +
           '<li>Escolha o arquivo abaixo, confira a prévia e toque em <b>Importar</b>.</li>' +
         '</ol>' +
@@ -3233,50 +3233,60 @@
         '<td data-rotulo="Lançamento">' + esc(data(i.lancamento || i.criado_em) || '—') + '</td>' +
         '<td data-rotulo="' + (comMotivo ? 'Observação' : 'Peças') + '">' + esc(comMotivo ? (i.motivo || (NOMES_STATUS[i.status] || {}).titulo || '') : (i.pecas || '—')) + '</td></tr>';
     };
-    const tabela = function (lista, comMotivo) {
+    const tabela = function (lista, comMotivo, total) {
       if (!lista.length) return '';
       const mostrar = lista.slice(0, 300);
       return '<table class="tabela"><thead><tr><th>Arquivo</th><th>Origem → destino</th><th>Lançamento</th><th>' + (comMotivo ? 'Observação' : 'Peças') + '</th></tr></thead><tbody>' +
         mostrar.map(function (i) { return linhaHtml(i, comMotivo); }).join('') + '</tbody></table>' +
-        (lista.length > mostrar.length ? '<p class="descricao pequena">Mostrando ' + mostrar.length + ' de ' + lista.length + '.</p>' : '');
+        (total > mostrar.length ? '<p class="descricao pequena">Mostrando ' + mostrar.length + ' de ' + total + '.</p>' : '');
     };
-    const bloco = function (titulo, lista, classe, texto, comMotivo, aberto) {
-      if (!lista.length) return '';
-      return '<details class="cartao bloco-importar ' + classe + '"' + (aberto ? ' open' : '') + '><summary><b>' + esc(titulo) + ' (' + lista.length + ')</b></summary>' +
-        (texto ? '<p class="descricao">' + texto + '</p>' : '') + tabela(lista, comMotivo) + '</details>';
+    let totais = {};
+    const bloco = function (titulo, chave, lista, classe, texto, comMotivo, aberto) {
+      const total = totais[chave] !== undefined ? totais[chave] : lista.length;
+      if (!total) return '';
+      return '<details class="cartao bloco-importar ' + classe + '"' + (aberto ? ' open' : '') + '><summary><b>' + esc(titulo) + ' (' + total + ')</b></summary>' +
+        (texto ? '<p class="descricao">' + texto + '</p>' : '') + tabela(lista, comMotivo, total) + '</details>';
     };
 
     const desenhar = function (r) {
       const gravado = r.gravado;
+      totais = r.totais || {};
+      const nNovos = totais.novos !== undefined ? totais.novos : r.novos.length;
+      const nEntregar = totais.entregar !== undefined ? totais.entregar : (r.entregar || []).length;
+      const acoes = [];
+      if (nNovos) acoes.push(nNovos + (gravado ? ' importado(s) como aguardando coleta' : ' novo(s) para importar'));
+      if (nEntregar) acoes.push(nEntregar + (gravado ? ' marcado(s) como entregue(s)' : ' para marcar como entregue(s)'));
+      const textoBotao = 'Importar' + (nNovos ? ' ' + nNovos + ' novo(s)' : '') + (nNovos && nEntregar ? ' e' : '') + (nEntregar ? ' marcar ' + nEntregar + ' entregue(s)' : '');
       area.innerHTML =
         '<div class="mensagem ' + (gravado ? 'ok' : 'info') + '">' +
           (gravado
-            ? '<b>' + r.novos.length + ' arquivo(s) importado(s)</b> como aguardando coleta.'
+            ? '<b>Pronto:</b> ' + (acoes.join(' · ') || 'nada mudou') + '.'
             : 'Relatório <b>' + esc(nomeArquivo) + '</b>: ' + r.total_relatorio + ' transferência(s). ' +
-              (r.novos.length ? '<b>' + r.novos.length + ' nova(s)</b> para importar.' : 'Nenhuma nova para importar.')) +
+              (acoes.length ? '<b>' + acoes.join(' · ') + '</b>.' : 'Nada para atualizar no Rastreia.')) +
         '</div>' +
-        (!gravado && r.novos.length ? '<div class="barra-acoes"><button type="button" class="botao" data-gravar>' + ICONES.certo + 'Importar ' + r.novos.length + ' arquivo(s)</button>' +
+        (!gravado && (nNovos || nEntregar) ? '<div class="barra-acoes"><button type="button" class="botao" data-gravar>' + ICONES.certo + esc(textoBotao) + '</button>' +
           '<button type="button" class="botao secundario" data-cancelar>Cancelar</button></div>' : '') +
-        bloco(gravado ? 'Importados' : 'Novos (serão importados)', r.novos, 'novos', '', false, true) +
-        bloco('Problemas (não serão importados)', r.problemas, 'problemas', 'Confira o cadastro das lojas ou o arquivo no Rastreia.', true, true) +
-        bloco('Já estão no Rastreia', r.existentes, '', 'Não mudam nada.', true, false) +
-        bloco('Excluídos do Rastreia', r.excluidos, '', 'Foram excluídos por um administrador ou CEO e não voltam pela importação.', true, false) +
-        bloco('Ignorados', r.ignorados, '', 'Não estão aguardando coleta no USE.', true, false) +
-        bloco('Aguardando coleta no Rastreia, mas fora do relatório', r.fora_do_relatorio, 'aviso', 'Não aparecem como pendentes no USE: podem já ter saído da loja ou ter sido cancelados. Confira e, se for o caso, exclua ou registre a coleta.', true, false);
+        bloco(gravado ? 'Importados' : 'Novos (serão importados como aguardando coleta)', 'novos', r.novos, 'novos', '', false, true) +
+        bloco(gravado ? 'Marcados como entregues' : 'Baixados no USE (serão marcados como entregues)', 'entregar', r.entregar || [], 'novos', 'Já chegaram na loja de destino segundo o USE.', true, true) +
+        bloco('Problemas (não serão importados)', 'problemas', r.problemas, 'problemas', 'Confira o cadastro das lojas ou o arquivo no Rastreia.', true, true) +
+        bloco('Já estão no Rastreia', 'existentes', r.existentes, '', 'Não mudam nada.', true, false) +
+        bloco('Excluídos do Rastreia', 'excluidos', r.excluidos, '', 'Foram excluídos por um administrador ou CEO e não voltam pela importação.', true, false) +
+        bloco('Ignorados', 'ignorados', r.ignorados, '', 'Baixados que nunca entraram no Rastreia, ou que no USE não estão aguardando coleta.', true, false) +
+        bloco('Aguardando coleta no Rastreia, mas fora do relatório', 'fora_do_relatorio', r.fora_do_relatorio, 'aviso', 'Não aparecem como pendentes no USE: podem já ter saído da loja ou ter sido cancelados. Confira e, se for o caso, exclua ou registre a coleta.', true, false);
 
       const bGravar = area.querySelector('[data-gravar]');
       if (bGravar) bGravar.onclick = async function () {
-        if (!confirm('Importar ' + r.novos.length + ' arquivo(s) como "Separada na loja" (aguardando coleta)?')) return;
+        if (!confirm(textoBotao + '?')) return;
         bGravar.disabled = true;
         bGravar.innerHTML = '<div class="girando mini"></div>Importando...';
         try {
           const final = await chamar('importarUSE', { itens: itens, gravar: true });
-          toast(final.novos.length + ' arquivo(s) importado(s).');
+          toast('Importação concluída.');
           desenhar(final);
         } catch (erro) {
           toast(erro.message, true);
           bGravar.disabled = false;
-          bGravar.innerHTML = ICONES.certo + 'Importar ' + r.novos.length + ' arquivo(s)';
+          bGravar.innerHTML = ICONES.certo + esc(textoBotao);
         }
       };
       const bCancelar = area.querySelector('[data-cancelar]');

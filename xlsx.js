@@ -297,7 +297,7 @@
 
   /**
    * "Relatório de Transferência e Distribuição de Estoque" do USE (por produtos ou por marca)
-   * → [{ arquivo, origem, destino, lancamento (aaaa-mm-dd), pecas, status_use, em_aberto }]
+   * → [{ arquivo, origem, destino, lancamento e baixa (aaaa-mm-dd), pecas, status_use, em_aberto }]
    */
   function relatorioUSE(linhas) {
     const limpo = function (v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); };
@@ -332,11 +332,12 @@
         atual = {
           arquivo: m ? m[1] : num, origem: numeroDaLoja(depois(l, 'LOJA ORIGEM')), destino: 0,
           lancamento: dataIso(depois(l, 'LANÇAMENTO') || depois(l, 'LANCAMENTO')), pecas: 0, status_use: '',
-          em_aberto: depois(l, 'EM ABERTO').toUpperCase()
+          em_aberto: depois(l, 'EM ABERTO').toUpperCase(), baixa: ''
         };
       } else if (atual && a === 'STATUS') {
         atual.status_use = depois(l, 'STATUS');
         atual.destino = numeroDaLoja(depois(l, 'LOJA DESTINO'));
+        atual.baixa = dataIso(depois(l, 'BAIXA'));
       } else if (atual && a === 'TOTAL') {
         atual.pecas = Number(limpo(l[3]).replace(',', '.')) || 0;   // relatório por produtos: coluna Quantidade
       } else if (atual && a === 'MARCA') {
