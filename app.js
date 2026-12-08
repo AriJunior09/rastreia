@@ -20,6 +20,8 @@
   };
 
   const ICONES = {
+    importar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    lixeira: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
     caixa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>',
     menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>',
     sair: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>',
@@ -72,7 +74,7 @@
   }
 
   // Versão do app (aparece no rodapé do menu). Atualizar a cada nova versão.
-  const VERSAO_APP = '3.5.0';
+  const VERSAO_APP = '3.6.0';
 
   function toast(mensagem, erro) {
     let caixa = document.getElementById('avisos-flutuantes');
@@ -158,6 +160,11 @@
 
   function ehAdm() {
     return Estado.usuario && Estado.usuario.perfil === 'ADM';
+  }
+
+  /** Administrador e CEO: importar do USE e excluir arquivos. */
+  function ehAdmOuCeo() {
+    return Estado.usuario && (Estado.usuario.perfil === 'ADM' || Estado.usuario.perfil === 'CEO');
   }
 
   async function chamar(acao, dados) {
@@ -341,6 +348,7 @@
       { rota: '#/rota', texto: 'Rota do motorista', icone: 'rota' },
       { rota: '#/relatorios', texto: 'Relatórios', icone: 'grafico' }
     ];
+    if (ehAdmOuCeo()) itens.push({ rota: '#/importar', texto: 'Importar do USE', icone: 'importar' });
     if (ehAdm()) itens.push({ separador: true }, { rota: '#/config/lojas', texto: 'Configurações', icone: 'config', prefixo: '#/config' });
     itens.push({ separador: true }, { rota: '#/senha', texto: 'Trocar senha', icone: 'chave' });
     return itens;
@@ -495,6 +503,7 @@
     '#/transferencias': paginaTransferencias,
     '#/relatorios': paginaRelatorios,
     '#/rota': paginaRota,
+    '#/importar': paginaImportar,
     '#/config/aparencia': paginaAparencia,
     '#/config/leitura': paginaLeitura,
     '#/senha': paginaSenha,
@@ -512,6 +521,7 @@
     let rota = (location.hash || '#/inicio').split('?')[0];
     if (!ROTAS[rota]) rota = '#/inicio';
     if (rota.indexOf('#/config') === 0 && !ehAdm()) rota = '#/inicio';
+    if (rota === '#/importar' && !ehAdmOuCeo()) rota = '#/inicio';
     clearInterval(Estado.timerPagina);
     clearInterval(Estado.timerRota);
     Estado.aoVoltar = null;
@@ -2206,7 +2216,8 @@
         return;
       }
       if (!consulta.existe) {
-        info.innerHTML = '<div class="mensagem info">Arquivo novo: ainda não foi registrado. ' + (ehLoja ? 'Toque na loja de destino e confira os volumes.' : 'Preencha origem, destino e volumes.') + '</div>';
+        info.innerHTML = avisoExcluidoHtml(consulta.excluido) +
+          '<div class="mensagem info">Arquivo novo: ainda não foi registrado. ' + (ehLoja ? 'Toque na loja de destino e confira os volumes.' : 'Preencha origem, destino e volumes.') + '</div>';
         preencherNovo();
         return;
       }
@@ -2224,6 +2235,7 @@
             ' <span class="item-tempo">· desde ' + esc(dataHora(t.status_desde)) + '</span></div>' +
           '<div class="lista-chips">' +
             (t.vendedor_nome ? '<span class="selo vendedor">' + ICONES.pessoa + esc(t.vendedor_nome) + '</span>' : '') +
+            chipsUse(t) +
             (t.total_volumes > 1 ? '<span class="selo">' + t.total_volumes + ' volumes</span>' : '') +
             (Object.keys(t.volumes_status || {}).length && pend > 0 ? '<span class="selo erro">' + pend + ' volume(s) ainda não lido(s) nesta etapa</span>' : '') +
           '</div>' +
@@ -2232,8 +2244,11 @@
           '<div class="acoes-arquivo">' +
             (t.ocorrencia ? '<button type="button" class="botao secundario pequeno" data-resolver>Resolver ocorrência</button>' : '') +
             '<button type="button" class="botao secundario pequeno" data-ocorrencia>' + ICONES.alerta + 'Registrar ocorrência</button>' +
+            (ehAdmOuCeo() ? '<button type="button" class="botao secundario pequeno botao-excluir" data-excluir>' + ICONES.lixeira + 'Excluir arquivo</button>' : '') +
           '</div>' +
         '</div>';
+      const bExc = info.querySelector('[data-excluir]');
+      if (bExc) bExc.onclick = function () { formExcluirArquivo(t, function () { consultar(true); }); };
       const bOc = info.querySelector('[data-ocorrencia]');
       if (bOc) bOc.onclick = function () { formOcorrencia(t.arquivo, function () { consultar(true); }); };
       const bRes = info.querySelector('[data-resolver]');
@@ -2647,6 +2662,7 @@
         ' <span class="item-tempo">· desde ' + esc(dataHora(t.status_desde)) + '</span></div>' +
       '<div class="lista-chips">' +
         (t.vendedor_nome ? '<span class="selo vendedor">' + ICONES.pessoa + esc(t.vendedor_nome) + '</span>' : '') +
+        chipsUse(t) +
         (t.total_volumes > 1 ? '<span class="selo">' + t.total_volumes + ' volumes</span>' : '') +
         (vols.length && pend > 0 ? '<span class="selo erro">' + pend + ' volume(s) ainda não lido(s) nesta etapa</span>' : '') +
       '</div>' +
@@ -2659,6 +2675,39 @@
     '</div>';
   }
 
+  /** Selos do arquivo importado do USE: peças e volumes ainda não informados. */
+  function chipsUse(t) {
+    return (t.pecas ? '<span class="selo">' + t.pecas + ' peça' + (t.pecas > 1 ? 's' : '') + '</span>' : '') +
+      (t.fonte === 'USE' ? '<span class="selo">' + ICONES.importar + 'Importado do USE</span>' : '') +
+      (t.volumes_desconhecidos ? '<span class="selo aviso">Volumes ainda não informados</span>' : '');
+  }
+
+  function avisoExcluidoHtml(ex) {
+    if (!ex) return '';
+    return '<div class="mensagem aviso">Este arquivo foi <b>excluído</b> em ' + esc(dataHora(ex.excluido_em)) + ' por ' + esc(ex.excluido_por) +
+      (ex.motivo ? '. Motivo: ' + esc(ex.motivo) : '') + '.</div>';
+  }
+
+  /** Administrador e CEO: exclui o arquivo (qualquer situação), com motivo. */
+  function formExcluirArquivo(t, depois) {
+    abrirJanela('Excluir arquivo ' + t.arquivo,
+      '<div class="mensagem aviso">O arquivo <b>' + esc(t.arquivo) + '</b> (' + esc(nomeLojaCurto(t.origem_id)) + ' → ' + esc(nomeLojaCurto(t.destino_id)) + ', ' +
+        esc((NOMES_STATUS[t.status] || {}).titulo || t.status) + ') vai sair de todas as listas e painéis. ' +
+        'O histórico fica guardado e a importação do USE não vai trazê-lo de volta.</div>' +
+      '<div class="campo"><label>Motivo</label><textarea name="motivo" maxlength="300" placeholder="Ex.: transferência cancelada no USE" required></textarea></div>',
+      {
+        textoSalvar: 'Excluir arquivo',
+        aoAbrir: function (f) { f.querySelector('button[type=submit]').classList.add('perigo'); },
+        aoSalvar: async function (f) {
+          const motivo = f.motivo.value.trim();
+          if (motivo.length < 3) throw new Error('Informe o motivo da exclusão.');
+          const r = await chamar('excluirArquivo', { arquivo: t.arquivo, motivo: motivo });
+          toast(r.mensagem);
+          depois();
+        }
+      });
+  }
+
   async function abrirDetalhe(arquivo) {
     const form = abrirJanela('Arquivo ' + arquivo, '<div class="corpo-detalhe">' + carregandoHtml('Buscando...') + '</div>', {
       textoSalvar: 'Registrar situação',
@@ -2669,8 +2718,19 @@
     try {
       const r = await chamar('consultarArquivo', { arquivo: arquivo });
       if (r.semAcesso) corpo.innerHTML = '<div class="mensagem erro">Este arquivo não envolve a sua loja.</div>';
-      else if (!r.existe) corpo.innerHTML = '<div class="mensagem info">Arquivo não encontrado.</div>';
-      else corpo.innerHTML = cartaoArquivoHtml(r);
+      else if (!r.existe) corpo.innerHTML = avisoExcluidoHtml(r.excluido) || '<div class="mensagem info">Arquivo não encontrado.</div>';
+      else {
+        corpo.innerHTML = cartaoArquivoHtml(r) +
+          (ehAdmOuCeo() ? '<div class="acoes-arquivo"><button type="button" class="botao secundario pequeno botao-excluir" data-excluir>' + ICONES.lixeira + 'Excluir arquivo</button></div>' : '');
+        const bExc = corpo.querySelector('[data-excluir]');
+        if (bExc) bExc.onclick = function () {
+          formExcluirArquivo(r.transferencia, function () {
+            const janela = form.closest('.janela-fundo');
+            if (janela) janela.remove();
+            rotear(); // atualiza a tela que estava aberta (lista, início...)
+          });
+        };
+      }
     } catch (erro) {
       corpo.innerHTML = '<div class="mensagem erro">' + esc(erro.message) + '</div>';
     }
@@ -2938,7 +2998,7 @@
             { titulo: 'Usuário', largura: 18 }, { titulo: 'Forma', largura: 9 }, { titulo: 'Observação', largura: 40 }],
             linhas: eventos.map(function (e) {
               const nomeEv = e.status === 'OCORRENCIA' ? 'Ocorrência' : e.status === 'OCORRENCIA_RESOLVIDA' ? 'Ocorrência resolvida' : ((NOMES_STATUS[e.status] || {}).titulo || e.status);
-              const forma = { CAMERA: 'Câmera', MANUAL: 'Celular', WEB: 'Computador' }[e.forma_registro] || e.forma_registro;
+              const forma = { CAMERA: 'Câmera', MANUAL: 'Celular', WEB: 'Computador', USE: 'Importado do USE' }[e.forma_registro] || e.forma_registro;
               return [dataHora(e.data_hora), Number(e.arquivo) || e.arquivo, nomeLojaCurto(e.origem_id), nomeLojaCurto(e.destino_id), nomeEv, e.volumes, e.local_id ? nomeLojaCurto(e.local_id) : '', e.usuario_nome, forma, e.observacao];
             }) }
         ]);
@@ -3139,6 +3199,106 @@
         msg.innerHTML = '<div class="mensagem erro">' + esc(erro.message) + '</div>';
       }
       botao.disabled = false;
+    };
+  }
+
+  /* =========================================================
+   *  PÁGINA: IMPORTAR DO USE (administrador e CEO)
+   *  Lê o "Relatório de Transferência e Distribuição de Estoque" (pendentes, por produtos) exportado do USE
+   *  e cria os arquivos novos como "Separada na loja" (aguardando coleta).
+   * ========================================================= */
+  function paginaImportar(el) {
+    el.innerHTML =
+      '<h2>Importar do USE</h2>' +
+      '<p class="descricao">Traz para o Rastreia as transferências que estão aguardando coleta no USE. Os arquivos novos entram como <b>Separada na loja</b>; os que já existem não são repetidos.</p>' +
+      '<div class="cartao">' +
+        '<ol class="passos-importar">' +
+          '<li>No USE, gere o <b>Relatório de Transferência</b> só com os <b>pendentes</b>, no modelo <b>por produtos</b>.</li>' +
+          '<li>Exporte em <b>Excel (.xlsx)</b>.</li>' +
+          '<li>Escolha o arquivo abaixo, confira a prévia e toque em <b>Importar</b>.</li>' +
+        '</ol>' +
+        '<label class="botao grande largo">' + ICONES.importar + 'Escolher relatório do USE' +
+          '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-arquivo></label>' +
+      '</div>' +
+      '<div class="resultado-importar"></div>';
+
+    const area = el.querySelector('.resultado-importar');
+    let itens = null;
+    let nomeArquivo = '';
+
+    const linhaHtml = function (i, comMotivo) {
+      return '<tr><td data-rotulo="Arquivo"><b>' + esc(i.arquivo) + '</b></td>' +
+        '<td data-rotulo="Origem → destino">' + esc(i.origem_id ? nomeLojaCurto(i.origem_id) : 'Loja ' + i.origem_num) + ' → ' +
+          esc(i.destino_id ? nomeLojaCurto(i.destino_id) : 'Loja ' + i.destino_num) + '</td>' +
+        '<td data-rotulo="Lançamento">' + esc(data(i.lancamento || i.criado_em) || '—') + '</td>' +
+        '<td data-rotulo="' + (comMotivo ? 'Observação' : 'Peças') + '">' + esc(comMotivo ? (i.motivo || (NOMES_STATUS[i.status] || {}).titulo || '') : (i.pecas || '—')) + '</td></tr>';
+    };
+    const tabela = function (lista, comMotivo) {
+      if (!lista.length) return '';
+      const mostrar = lista.slice(0, 300);
+      return '<table class="tabela"><thead><tr><th>Arquivo</th><th>Origem → destino</th><th>Lançamento</th><th>' + (comMotivo ? 'Observação' : 'Peças') + '</th></tr></thead><tbody>' +
+        mostrar.map(function (i) { return linhaHtml(i, comMotivo); }).join('') + '</tbody></table>' +
+        (lista.length > mostrar.length ? '<p class="descricao pequena">Mostrando ' + mostrar.length + ' de ' + lista.length + '.</p>' : '');
+    };
+    const bloco = function (titulo, lista, classe, texto, comMotivo, aberto) {
+      if (!lista.length) return '';
+      return '<details class="cartao bloco-importar ' + classe + '"' + (aberto ? ' open' : '') + '><summary><b>' + esc(titulo) + ' (' + lista.length + ')</b></summary>' +
+        (texto ? '<p class="descricao">' + texto + '</p>' : '') + tabela(lista, comMotivo) + '</details>';
+    };
+
+    const desenhar = function (r) {
+      const gravado = r.gravado;
+      area.innerHTML =
+        '<div class="mensagem ' + (gravado ? 'ok' : 'info') + '">' +
+          (gravado
+            ? '<b>' + r.novos.length + ' arquivo(s) importado(s)</b> como aguardando coleta.'
+            : 'Relatório <b>' + esc(nomeArquivo) + '</b>: ' + r.total_relatorio + ' transferência(s). ' +
+              (r.novos.length ? '<b>' + r.novos.length + ' nova(s)</b> para importar.' : 'Nenhuma nova para importar.')) +
+        '</div>' +
+        (!gravado && r.novos.length ? '<div class="barra-acoes"><button type="button" class="botao" data-gravar>' + ICONES.certo + 'Importar ' + r.novos.length + ' arquivo(s)</button>' +
+          '<button type="button" class="botao secundario" data-cancelar>Cancelar</button></div>' : '') +
+        bloco(gravado ? 'Importados' : 'Novos (serão importados)', r.novos, 'novos', '', false, true) +
+        bloco('Problemas (não serão importados)', r.problemas, 'problemas', 'Confira o cadastro das lojas ou o arquivo no Rastreia.', true, true) +
+        bloco('Já estão no Rastreia', r.existentes, '', 'Não mudam nada.', true, false) +
+        bloco('Excluídos do Rastreia', r.excluidos, '', 'Foram excluídos por um administrador ou CEO e não voltam pela importação.', true, false) +
+        bloco('Ignorados', r.ignorados, '', 'Não estão aguardando coleta no USE.', true, false) +
+        bloco('Aguardando coleta no Rastreia, mas fora do relatório', r.fora_do_relatorio, 'aviso', 'Não aparecem como pendentes no USE: podem já ter saído da loja ou ter sido cancelados. Confira e, se for o caso, exclua ou registre a coleta.', true, false);
+
+      const bGravar = area.querySelector('[data-gravar]');
+      if (bGravar) bGravar.onclick = async function () {
+        if (!confirm('Importar ' + r.novos.length + ' arquivo(s) como "Separada na loja" (aguardando coleta)?')) return;
+        bGravar.disabled = true;
+        bGravar.innerHTML = '<div class="girando mini"></div>Importando...';
+        try {
+          const final = await chamar('importarUSE', { itens: itens, gravar: true });
+          toast(final.novos.length + ' arquivo(s) importado(s).');
+          desenhar(final);
+        } catch (erro) {
+          toast(erro.message, true);
+          bGravar.disabled = false;
+          bGravar.innerHTML = ICONES.certo + 'Importar ' + r.novos.length + ' arquivo(s)';
+        }
+      };
+      const bCancelar = area.querySelector('[data-cancelar]');
+      if (bCancelar) bCancelar.onclick = function () { itens = null; area.innerHTML = ''; };
+    };
+
+    el.querySelector('[data-arquivo]').onchange = async function (e) {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      nomeArquivo = f.name;
+      area.innerHTML = carregandoHtml('Lendo o relatório...');
+      try {
+        if (!/\.xlsx$/i.test(f.name)) throw new Error('Escolha o relatório exportado em Excel (.xlsx).');
+        const linhas = await Xlsx.ler(f);
+        itens = Xlsx.relatorioUSE(linhas);
+        if (!itens.length) throw new Error('Não encontrei transferências neste arquivo. Confira se é o "Relatório de Transferência" do USE.');
+        area.innerHTML = carregandoHtml('Conferindo ' + itens.length + ' transferência(s) com o Rastreia...');
+        desenhar(await chamar('importarUSE', { itens: itens, gravar: false }));
+      } catch (erro) {
+        area.innerHTML = '<div class="mensagem erro">' + esc(erro.message) + '</div>';
+      }
     };
   }
 

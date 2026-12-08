@@ -960,3 +960,17 @@ body.sem-rolagem { overflow: hidden; }
 .aviso-desfazer button { background: none; border: 0; color: #5eead4; font: inherit; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; cursor: pointer; padding: 6px 4px; }
 .gaveta #avisos-desfazer { position: static; transform: none; width: auto; margin-top: 8px; flex: none; }
 .gaveta #avisos-desfazer:empty { display: none; }
+
+/* ---------- v3.6: Importar do USE e excluir arquivo ---------- */
+.passos-importar { margin: 0 0 14px; padding-left: 20px; line-height: 1.6; }
+.resultado-importar { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+.resultado-importar .barra-acoes { margin: 0; }
+.bloco-importar { padding: 12px 14px; }
+.bloco-importar > summary { cursor: pointer; list-style: revert; }
+.bloco-importar[open] > summary { margin-bottom: 8px; }
+.bloco-importar.novos > summary { color: var(--cor-ok); }
+.bloco-importar.problemas > summary { color: var(--cor-erro); }
+.bloco-importar.aviso > summary { color: var(--cor-aviso); }
+.bloco-importar .tabela { margin-top: 6px; }
+.botao.secundario.botao-excluir { color: var(--cor-erro); border-color: var(--cor-erro); }
+.botao.secundario.botao-excluir svg { width: 16px; height: 16px; }
