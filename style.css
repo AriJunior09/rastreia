@@ -1021,3 +1021,49 @@ body.sem-rolagem { overflow: hidden; }
   body.com-barra-lote .barra-inferior { display: none; }
   body.com-barra-lote main, body.com-barra-lote .conteudo { padding-bottom: 200px; }
 }
+
+/* ---------- v3.9: organograma da coleta (aba Coletar da gaveta da loja) ---------- */
+.orga { padding: 6px 0 4px; }
+.orga-origem { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 12px; background: var(--c-laranja-claro, #fff7ed); border: 2px solid #fdba74; border-radius: 14px; }
+.orga-rotulo { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #9a3412; }
+.orga-origem b { font-size: 18px; }
+.orga-total { font-size: 14px; font-weight: 600; color: #9a3412; }
+.orga-ramos { position: relative; margin-left: 20px; padding-top: 14px; }
+.orga-ramo { position: relative; display: flex; align-items: stretch; width: 100%; margin: 0 0 14px; padding: 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.orga-ramo:last-child { margin-bottom: 0; }
+.orga-ramo:focus-visible { outline: none; }
+/* tronco: cada ramo desenha o seu pedaço; o último para no meio */
+.orga-ramo::before { content: ''; position: absolute; left: -1.5px; top: -14px; bottom: 0; width: 3px; background: var(--c-laranja, #ea580c); }
+.orga-ramo:last-child::before { bottom: 50%; }
+.orga-linha { position: relative; flex: none; width: 28px; }
+.orga-linha::before { content: ''; position: absolute; left: 0; right: 8px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--c-laranja, #ea580c); }
+.orga-linha::after { content: ''; position: absolute; right: 0; top: 50%; margin-top: -6px; border-left: 9px solid var(--c-laranja, #ea580c); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+.orga-qtd { display: none; }
+.orga-cartao { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; box-sizing: border-box; padding: 10px 14px; background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; box-shadow: var(--sombra); transition: border-color .15s, background .15s; }
+.orga-ramo:hover .orga-cartao, .orga-ramo:focus-visible .orga-cartao { border-color: var(--cor-primaria); background: var(--cor-primaria-clara); }
+.orga-ramo:focus-visible .orga-cartao { box-shadow: 0 0 0 3px var(--cor-primaria-clara); }
+.orga-destino { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.orga-destino b { font-size: 15px; }
+.orga-em-dia { font-size: 12px; font-weight: 700; color: var(--cor-ok); }
+.orga-qtd-cel { flex: none; padding: 6px 10px; border-radius: 999px; background: #ffedd5; color: #9a3412; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.orga-ver { display: none; }
+.orga-rodape { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--borda); font-size: 13px; color: var(--texto-suave); }
+.orga-rodape b { color: var(--texto); }
+.orga-voltar { display: inline-flex; align-items: center; min-height: 40px; padding: 0; background: none; border: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--cor-primaria); cursor: pointer; }
+.orga-trecho { margin: 2px 0 6px; }
+.orga-trecho b { font-size: 16px; }
+.orga-trecho-seta { color: var(--c-laranja, #ea580c); }
+.orga-trecho .descricao { margin: 2px 0 0; }
+
+/* Computador: leque deitado, origem à esquerda e destinos à direita */
+@media (min-width: 801px) {
+  .gaveta.larga { max-width: 880px; }
+  .orga { display: grid; grid-template-columns: 220px 1fr; align-items: center; }
+  .orga-origem::after { content: ''; position: absolute; left: calc(100% + 2px); top: 50%; width: 46px; height: 3px; margin-top: -1.5px; background: var(--c-laranja, #ea580c); }
+  .orga-ramos { margin-left: 48px; padding-top: 0; }
+  .orga-ramo:first-child::before { top: 50%; }
+  .orga-linha { width: 150px; }
+  .orga-qtd { display: block; position: absolute; left: 50%; bottom: calc(50% + 6px); transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: #ffedd5; color: #9a3412; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .orga-qtd-cel { display: none; }
+  .orga-ver { display: inline; flex: none; font-size: 13px; font-weight: 600; color: var(--cor-primaria); white-space: nowrap; }
+}
