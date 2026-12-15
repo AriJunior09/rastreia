@@ -74,7 +74,7 @@
   }
 
   // Versão do app (aparece no rodapé do menu). Atualizar a cada nova versão.
-  const VERSAO_APP = '3.10.1';
+  const VERSAO_APP = '3.10.2';
 
   function toast(mensagem, erro) {
     let caixa = document.getElementById('avisos-flutuantes');
