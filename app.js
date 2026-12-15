@@ -74,7 +74,7 @@
   }
 
   // Versão do app (aparece no rodapé do menu). Atualizar a cada nova versão.
-  const VERSAO_APP = '3.10.2';
+  const VERSAO_APP = '3.11.0';
 
   function toast(mensagem, erro) {
     let caixa = document.getElementById('avisos-flutuantes');
@@ -1145,34 +1145,46 @@
    * No CD: Coletar (no CD) e Deixar no CD (no carro). O motorista tem os botões em qualquer loja;
    * administrador e CEO só consultam.
    */
-  /** v3.9: organograma da aba Coletar. A origem e, ao lado, cada destino com a quantidade de arquivos. */
-  function organogramaColetaHtml(origemId, itens) {
+  /**
+   * Organograma da gaveta da loja.
+   * modo 'coletar' (v3.9): a loja é a origem e, ao lado, cada destino com a quantidade de arquivos.
+   * modo 'entregar' (v3.11): invertido. Cada origem com uma linha até a loja, que é o destino.
+   */
+  function organogramaHtml(centroId, itens, modo) {
+    const entregar = modo === 'entregar';
+    const campo = entregar ? 'origem_id' : 'destino_id';
     const grupos = {};
     itens.forEach(function (t) {
-      const g = grupos[t.destino_id] || (grupos[t.destino_id] = { id: t.destino_id, qtd: 0, atrasados: 0 });
+      const g = grupos[t[campo]] || (grupos[t[campo]] = { id: t[campo], qtd: 0, atrasados: 0, carro: 0, cd: 0, origem: 0 });
       g.qtd++;
       if (t.atrasado) g.atrasados++;
+      if (t.status === 'COM_MOTORISTA') g.carro++; else if (t.status === 'NO_CD') g.cd++; else if (t.status === 'SEPARADA') g.origem++;
     });
     const lista = Object.keys(grupos).map(function (k) { return grupos[k]; }).sort(function (a, b) {
       return nomeLojaCurto(a.id).localeCompare(nomeLojaCurto(b.id), 'pt-BR', { numeric: true });
     });
     const atrasados = itens.filter(function (t) { return t.atrasado; }).length;
     const plural = function (n, um, varios) { return n + ' ' + (n === 1 ? um : varios); };
-    const origem = lojaPorId(origemId);
-    return '<div class="orga">' +
-      '<div class="orga-origem"><span class="orga-rotulo">' + (origem && origem.tipo === 'CD' ? 'NO CD' : 'ORIGEM') + '</span>' +
-        '<b>' + esc(nomeLojaCurto(origemId)) + '</b>' +
-        '<span class="orga-total">' + itens.length + ' aguardando coleta</span>' +
-        (atrasados ? '<span class="texto-atraso">' + plural(atrasados, 'atrasado', 'atrasados') + '</span>' : '') + '</div>' +
-      '<div class="orga-ramos">' + lista.map(function (g) {
-        const qtd = plural(g.qtd, 'arquivo', 'arquivos');
-        return '<button type="button" class="orga-ramo" data-orga-destino="' + esc(g.id) + '" aria-label="' + esc(nomeLojaCurto(g.id)) + ': ' + qtd + '. Ver lista">' +
-          '<span class="orga-linha" aria-hidden="true"><span class="orga-qtd">' + qtd + '</span></span>' +
-          '<span class="orga-cartao"><span class="orga-destino"><b>' + esc(nomeLojaCurto(g.id)) + '</b>' +
-            (g.atrasados ? '<span class="texto-atraso">' + plural(g.atrasados, 'atrasado', 'atrasados') + '</span>' : '<span class="orga-em-dia">Em dia</span>') + '</span>' +
-            '<span class="orga-qtd-cel">' + g.qtd + ' arq. ›</span><span class="orga-ver">Ver lista ›</span></span></button>';
-      }).join('') + '</div></div>' +
-      '<div class="orga-rodape">Total: <b>' + plural(itens.length, 'arquivo', 'arquivos') + '</b> para <b>' + plural(lista.length, 'destino', 'destinos') + '</b></div>';
+    const centroLoja = lojaPorId(centroId);
+    const centro = '<div class="orga-origem"><span class="orga-rotulo">' + (entregar ? 'DESTINO' : (centroLoja && centroLoja.tipo === 'CD' ? 'NO CD' : 'ORIGEM')) + '</span>' +
+      '<b>' + esc(nomeLojaCurto(centroId)) + '</b>' +
+      '<span class="orga-total">' + itens.length + (entregar ? ' para entregar aqui' : ' aguardando coleta') + '</span>' +
+      (atrasados ? '<span class="texto-atraso">' + plural(atrasados, 'atrasado', 'atrasados') + '</span>' : '') + '</div>';
+    const ramos = '<div class="orga-ramos">' + lista.map(function (g) {
+      const qtd = plural(g.qtd, 'arquivo', 'arquivos');
+      // na aba Entregar, onde estão os arquivos de cada origem
+      const onde = entregar ? [g.carro ? g.carro + ' no carro' : '', g.cd ? g.cd + ' no CD' : '', g.origem ? g.origem + ' na origem' : ''].filter(Boolean).join(' · ') : '';
+      const linha = '<span class="orga-linha" aria-hidden="true"><span class="orga-qtd">' + qtd + '</span></span>';
+      const cartao = '<span class="orga-cartao"><span class="orga-destino"><b>' + esc(nomeLojaCurto(g.id)) + '</b>' +
+          (g.atrasados ? '<span class="texto-atraso">' + plural(g.atrasados, 'atrasado', 'atrasados') + '</span>' : '<span class="orga-em-dia">Em dia</span>') +
+          (onde ? '<span class="orga-onde">' + esc(onde) + '</span>' : '') + '</span>' +
+        '<span class="orga-qtd-cel">' + g.qtd + ' arq. ›</span><span class="orga-ver">Ver lista ›</span></span>';
+      return '<button type="button" class="orga-ramo" data-orga-sel="' + esc(g.id) + '" aria-label="' + esc(nomeLojaCurto(g.id)) + ': ' + qtd + '. Ver lista">' +
+        (entregar ? cartao + linha : linha + cartao) + '</button>';
+    }).join('') + '</div>';
+    return '<div class="orga' + (entregar ? ' invertido' : '') + '">' + (entregar ? ramos + centro : centro + ramos) + '</div>' +
+      '<div class="orga-rodape">Total: <b>' + plural(itens.length, 'arquivo', 'arquivos') + '</b> ' + (entregar ? 'de' : 'para') + ' <b>' +
+        plural(lista.length, entregar ? 'origem' : 'destino', entregar ? 'origens' : 'destinos') + '</b></div>';
   }
 
   function abrirGavetaLoja(lojaId, r, aoRegistrar) {
@@ -1197,7 +1209,7 @@
     };
     const feitos = {};
     let aba = dados.coletar.length || !dados.entregar.length ? 'coletar' : 'entregar';
-    let destinoSel = ''; // v3.9: a aba Coletar abre no organograma; tocar num destino mostra só os arquivos dele
+    let selecionada = ''; // v3.9/v3.11: as abas abrem no organograma; tocar numa loja mostra só os arquivos dela
 
     document.querySelectorAll('.gaveta-fundo').forEach(function (g) { g.remove(); });
     const fundo = document.createElement('div');
@@ -1250,11 +1262,13 @@
       fundo.querySelector('.gaveta-abas').innerHTML = ['coletar', 'entregar'].map(function (a) {
         return '<button type="button" class="gaveta-aba ' + a + (aba === a ? ' ativa' : '') + '" data-aba="' + a + '">' + nomes[a] + ' (' + dados[a].length + ')</button>';
       }).join('');
-      fundo.querySelectorAll('[data-aba]').forEach(function (b) { b.onclick = function () { aba = b.dataset.aba; destinoSel = ''; desenhar(); }; });
+      fundo.querySelectorAll('[data-aba]').forEach(function (b) { b.onclick = function () { aba = b.dataset.aba; selecionada = ''; desenhar(); }; });
       const todos = dados[aba];
-      const mostrarOrga = aba === 'coletar' && !destinoSel && todos.length > 0;
+      const comOrga = aba === 'coletar' || !ehCd; // no CD, "Deixar no CD" continua em lista
+      const mostrarOrga = comOrga && !selecionada && todos.length > 0;
+      const campoSel = aba === 'coletar' ? 'destino_id' : 'origem_id';
       gaveta.classList.toggle('larga', mostrarOrga);
-      const itens = aba === 'coletar' && destinoSel ? todos.filter(function (t) { return t.destino_id === destinoSel; }) : todos;
+      const itens = comOrga && selecionada ? todos.filter(function (t) { return t[campoSel] === selecionada; }) : todos;
       const acao = aba === 'coletar' ? 'COM_MOTORISTA' : (ehCd ? 'NO_CD' : 'ENTREGUE');
       const rotulo = aba === 'coletar' ? 'Coletar' : (ehCd ? 'Deixar no CD' : 'Entregue');
       const feito = aba === 'coletar' ? 'Coletado' : (ehCd ? 'No CD' : 'Entregue');
@@ -1262,18 +1276,20 @@
       const acionaveis = aba === 'entregar' && !ehCd ? itens.filter(function (t) { return t.status === 'COM_MOTORISTA'; }) : itens;
       const avisoParada = podeAgir && !naParada && acionaveis.length ? '<div class="mensagem info pequena">' + ICONES.info + ' ' + esc(nomeLojaCurto(lojaId)) + ' não é a parada atual da rota. O registro fica marcado como "fora da parada".</div>' : '';
       if (mostrarOrga) {
-        lista.innerHTML = avisoParada + organogramaColetaHtml(lojaId, todos);
-        lista.querySelectorAll('[data-orga-destino]').forEach(function (b) {
-          b.onclick = function () { destinoSel = b.dataset.orgaDestino; desenhar(); lista.scrollTop = 0; };
+        lista.innerHTML = avisoParada + organogramaHtml(lojaId, todos, aba);
+        lista.querySelectorAll('[data-orga-sel]').forEach(function (b) {
+          b.onclick = function () { selecionada = b.dataset.orgaSel; desenhar(); lista.scrollTop = 0; };
         });
         return;
       }
       let topoDestino = '';
-      if (aba === 'coletar' && destinoSel) {
+      if (comOrga && selecionada) {
+        const de = aba === 'coletar' ? lojaId : selecionada;
+        const para = aba === 'coletar' ? selecionada : lojaId;
         const atr = itens.filter(function (t) { return t.atrasado; }).length;
         const vols = itens.reduce(function (a, t) { return a + (Number(t.total_volumes) || 1); }, 0);
-        topoDestino = '<button type="button" class="orga-voltar" data-orga-voltar>← Todos os destinos</button>' +
-          '<div class="orga-trecho"><b>' + esc(nomeLojaCurto(lojaId)) + ' <span class="orga-trecho-seta">→</span> ' + esc(nomeLojaCurto(destinoSel)) + '</b>' +
+        topoDestino = '<button type="button" class="orga-voltar" data-orga-voltar>← ' + (aba === 'coletar' ? 'Todos os destinos' : 'Todas as origens') + '</button>' +
+          '<div class="orga-trecho"><b>' + esc(nomeLojaCurto(de)) + ' <span class="orga-trecho-seta">→</span> ' + esc(nomeLojaCurto(para)) + '</b>' +
           '<div class="descricao pequena">' + itens.length + ' arquivo' + (itens.length !== 1 ? 's' : '') + ' · ' + vols + ' volume' + (vols !== 1 ? 's' : '') +
           (atr ? ' · <span class="texto-atraso">' + atr + ' atrasado' + (atr > 1 ? 's' : '') + '</span>' : '') + '</div></div>';
       }
@@ -1306,7 +1322,7 @@
             (botao ? '<div class="gaveta-acao">' + botao + '</div>' : '') + '</div>';
         }).join('') : '<div class="vazio">' + (aba === 'coletar' ? 'Nada para coletar aqui.' : (ehCd ? 'Nenhum arquivo no carro.' : 'Nenhum arquivo para entregar aqui.')) + '</div>');
       const voltar = lista.querySelector('[data-orga-voltar]');
-      if (voltar) voltar.onclick = function () { destinoSel = ''; desenhar(); lista.scrollTop = 0; };
+      if (voltar) voltar.onclick = function () { selecionada = ''; desenhar(); lista.scrollTop = 0; };
       lista.querySelectorAll('[data-gaveta-acao]').forEach(function (b) {
         b.onclick = function () {
           const t = itens.filter(function (x) { return x.arquivo === b.dataset.gavetaAcao; })[0];

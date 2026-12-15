@@ -1085,3 +1085,29 @@ body.sem-rolagem { overflow: hidden; }
   .gaveta-aba { font-size: 16px; padding: 12px 6px; }
   .gaveta-item { padding: 12px 16px; }
 }
+
+/* ---------- v3.11: organograma invertido na aba Entregar (origens → esta loja) ---------- */
+.orga-onde { font-size: 12px; color: var(--texto-suave); }
+/* Celular: origens em cima, linha desce pela esquerda até a loja de destino embaixo */
+.orga.invertido .orga-ramos { padding-top: 0; padding-bottom: 14px; }
+.orga.invertido .orga-ramo::before { top: -14px; bottom: 0; }
+.orga.invertido .orga-ramo:first-child::before { top: 50%; }
+.orga.invertido .orga-ramo:last-child::before { bottom: -5px; }
+.orga.invertido .orga-linha { order: -1; }
+.orga.invertido .orga-linha::before { right: 0; }
+.orga.invertido .orga-linha::after { display: none; }
+.orga.invertido .orga-origem::after { content: ''; position: absolute; left: 12px; top: -11px; border-top: 9px solid var(--c-laranja, #ea580c); border-left: 6px solid transparent; border-right: 6px solid transparent; }
+.orga.invertido .orga-origem { background: #ecfdf5; border-color: #86efac; }
+.orga.invertido .orga-rotulo, .orga.invertido .orga-total { color: #166534; }
+
+/* Computador: origens à esquerda, todas as linhas vão para a loja de destino à direita */
+@media (min-width: 801px) {
+  .orga.invertido { grid-template-columns: 1fr 240px; }
+  .orga.invertido .orga-ramos { margin: 0 48px 0 0; padding: 0; }
+  .orga.invertido .orga-ramo::before { left: auto; right: -1.5px; top: -14px; bottom: 0; }
+  .orga.invertido .orga-ramo:first-child::before { top: 50%; }
+  .orga.invertido .orga-ramo:last-child::before { bottom: 50%; }
+  .orga.invertido .orga-linha { order: 0; }
+  .orga.invertido .orga-origem::before { content: ''; position: absolute; left: -50px; top: 50%; width: 39px; height: 3px; margin-top: -1.5px; background: var(--c-laranja, #ea580c); }
+  .orga.invertido .orga-origem::after { left: -11px; top: 50%; width: 0; height: 0; margin-top: -6px; background: none; border-left: 9px solid var(--c-laranja, #ea580c); border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-right: 0; }
+}
