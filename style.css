@@ -1067,3 +1067,11 @@ body.sem-rolagem { overflow: hidden; }
   .orga-qtd-cel { display: none; }
   .orga-ver { display: inline; flex: none; font-size: 13px; font-weight: 600; color: var(--cor-primaria); white-space: nowrap; }
 }
+
+/* ---------- v3.10: relatório de excluídos do USE ---------- */
+.titulo-excluidos-use { margin: 28px 0 4px; font-size: 18px; }
+
+/* ---------- v3.10.1: grupos da aba Entregar (no carro, no CD, na origem) ---------- */
+.gaveta-grupo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 14px 0 2px; font-size: 13px; font-weight: 700; color: var(--texto); }
+.gaveta-grupo:first-child { margin-top: 4px; }
+.gaveta-grupo span { font-size: 12px; font-weight: 400; color: var(--texto-suave); }

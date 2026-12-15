@@ -74,7 +74,7 @@
   }
 
   // Versão do app (aparece no rodapé do menu). Atualizar a cada nova versão.
-  const VERSAO_APP = '3.9.0';
+  const VERSAO_APP = '3.10.1';
 
   function toast(mensagem, erro) {
     let caixa = document.getElementById('avisos-flutuantes');
@@ -1184,12 +1184,16 @@
     const naParada = !!(r.rota && r.rota.estado === 'NA_PARADA' && r.rota.data === diaIso(new Date()) && r.rota.paradas[r.rota.indice].loja_id === lojaId);
     const doCd = function (t) { return t.status === 'NO_CD' && (!t.local_atual_id || t.local_atual_id === lojaId); };
     const filtroColetar = ehCd ? doCd : function (t) { return t.status === 'SEPARADA' && t.origem_id === lojaId; };
-    const filtroEntregar = ehCd ? function (t) { return t.status === 'COM_MOTORISTA'; } : function (t) { return t.status === 'COM_MOTORISTA' && t.destino_id === lojaId; };
+    // v3.10.1: na loja, "Entregar" mostra tudo o que ainda precisa chegar nela (igual à coluna da tabela):
+    // no carro (com botão Entregue), no CD e ainda na loja de origem. No CD continua só o que está no carro.
+    const filtroEntregar = ehCd ? function (t) { return t.status === 'COM_MOTORISTA'; } : function (t) { return t.destino_id === lojaId && ['SEPARADA', 'COM_MOTORISTA', 'NO_CD'].indexOf(t.status) >= 0; };
+    const ORDEM_ENTREGA = { COM_MOTORISTA: 0, NO_CD: 1, SEPARADA: 2 };
+    const ordenarEntrega = function (lista) { return lista.slice().sort(function (a, b) { return (ORDEM_ENTREGA[a.status] || 0) - (ORDEM_ENTREGA[b.status] || 0) || (b.dias || 0) - (a.dias || 0); }); };
     const unicos = function (lista) { const vistos = {}; return lista.filter(function (t) { if (vistos[t.arquivo]) return false; vistos[t.arquivo] = true; return true; }); };
     // Mostra na hora com os dados da tela inicial; depois confirma com o servidor (lista completa)
     const dados = {
       coletar: unicos((ehCd ? r.lista_cd : r.lista_coleta || []).filter(filtroColetar)),
-      entregar: unicos((r.lista_motorista || []).filter(filtroEntregar))
+      entregar: ordenarEntrega(unicos((r.lista_motorista || []).concat(ehCd ? [] : (r.lista_cd || []).concat(r.lista_coleta || [])).filter(filtroEntregar)))
     };
     const feitos = {};
     let aba = dados.coletar.length || !dados.entregar.length ? 'coletar' : 'entregar';
@@ -1255,7 +1259,8 @@
       const rotulo = aba === 'coletar' ? 'Coletar' : (ehCd ? 'Deixar no CD' : 'Entregue');
       const feito = aba === 'coletar' ? 'Coletado' : (ehCd ? 'No CD' : 'Entregue');
       const lista = fundo.querySelector('.gaveta-lista');
-      const avisoParada = podeAgir && !naParada && itens.length ? '<div class="mensagem info pequena">' + ICONES.info + ' ' + esc(nomeLojaCurto(lojaId)) + ' não é a parada atual da rota. O registro fica marcado como "fora da parada".</div>' : '';
+      const acionaveis = aba === 'entregar' && !ehCd ? itens.filter(function (t) { return t.status === 'COM_MOTORISTA'; }) : itens;
+      const avisoParada = podeAgir && !naParada && acionaveis.length ? '<div class="mensagem info pequena">' + ICONES.info + ' ' + esc(nomeLojaCurto(lojaId)) + ' não é a parada atual da rota. O registro fica marcado como "fora da parada".</div>' : '';
       if (mostrarOrga) {
         lista.innerHTML = avisoParada + organogramaColetaHtml(lojaId, todos);
         lista.querySelectorAll('[data-orga-destino]').forEach(function (b) {
@@ -1273,7 +1278,15 @@
           (atr ? ' · <span class="texto-atraso">' + atr + ' atrasado' + (atr > 1 ? 's' : '') + '</span>' : '') + '</div></div>';
       }
       lista.innerHTML = topoDestino + avisoParada +
-        (itens.length ? itens.map(function (t) {
+        (itens.length ? itens.map(function (t, n) {
+          // v3.10.1: na aba Entregar da loja, um título antes de cada grupo (no carro, no CD, na origem)
+          const grupoEntrega = aba === 'entregar' && !ehCd;
+          const TITULOS = { COM_MOTORISTA: 'No carro do motorista', NO_CD: 'No CD', SEPARADA: 'Ainda na loja de origem' };
+          const qtdGrupo = grupoEntrega ? itens.filter(function (x) { return x.status === t.status; }).length : 0;
+          const titulo = grupoEntrega && (n === 0 || itens[n - 1].status !== t.status)
+            ? '<div class="gaveta-grupo">' + esc(TITULOS[t.status] || t.status) + ' (' + qtdGrupo + ')' +
+              (t.status !== 'COM_MOTORISTA' ? '<span>o motorista ainda precisa ' + (t.status === 'NO_CD' ? 'pegar no CD' : 'coletar na origem') + '</span>' : '') + '</div>'
+            : '';
           const outra = aba === 'coletar' ? 'Para <b>' + esc(nomeLojaCurto(t.destino_id)) + '</b>' : 'De <b>' + esc(nomeLojaCurto(t.origem_id)) + '</b>' + (ehCd ? ' → ' + esc(nomeLojaCurto(t.destino_id)) : '');
           const vol = Number(t.total_volumes) || 1;
           const chips = [];
@@ -1281,12 +1294,13 @@
           if (t.volumes_pendentes > 0) chips.push('<span class="selo erro">' + t.volumes_pendentes + ' volume(s) faltando</span>');
           if (t.ocorrencia) chips.push('<span class="selo erro">Ocorrência</span>');
           if (t.atrasado) chips.push('<span class="selo aviso">Atrasado</span>');
-          const botao = podeAgir
+          const podeAqui = !(grupoEntrega && t.status !== 'COM_MOTORISTA');
+          const botao = podeAgir && podeAqui
             ? (feitos[t.arquivo]
               ? '<button type="button" class="botao-recebi feito" disabled>' + feitos[t.arquivo] + ICONES.certo + '</button>'
               : '<button type="button" class="botao-recebi ' + (aba === 'coletar' ? 'botao-coletei' : (ehCd ? 'botao-no-cd' : 'botao-entregue')) + '" data-gaveta-acao="' + esc(t.arquivo) + '">' + rotulo + (ehCd && aba === 'entregar' ? ICONES.armazem : ICONES.certo) + '</button>')
             : '';
-          return '<div class="gaveta-item"><div class="item-topo"><span class="numero-arquivo">Arq. ' + esc(t.arquivo) + '</span><span class="item-tempo">' + esc(tempoTexto(t.dias)) + '</span></div>' +
+          return titulo + '<div class="gaveta-item"><div class="item-topo"><span class="numero-arquivo">Arq. ' + esc(t.arquivo) + '</span><span class="item-tempo">' + esc(tempoTexto(t.dias)) + '</span></div>' +
             '<div class="item-rota">' + outra + ' · ' + vol + (vol > 1 ? ' volumes' : ' volume') + '</div>' +
             (chips.length ? '<div class="lista-chips">' + chips.join('') + '</div>' : '') +
             (botao ? '<div class="gaveta-acao">' + botao + '</div>' : '') + '</div>';
@@ -1317,11 +1331,11 @@
     // Lista completa do servidor (a tela inicial traz no máximo 50 de cada)
     Promise.all([
       chamar('listarTransferencias', ehCd ? { situacao: 'NO_CD' } : { origem_id: lojaId, situacao: 'SEPARADA' }),
-      chamar('listarTransferencias', ehCd ? { situacao: 'COM_MOTORISTA' } : { destino_id: lojaId, situacao: 'COM_MOTORISTA' })
+      chamar('listarTransferencias', ehCd ? { situacao: 'COM_MOTORISTA' } : { destino_id: lojaId, situacao: 'ABERTOS' })
     ]).then(function (res) {
       if (!document.body.contains(fundo)) return;
       dados.coletar = unicos(res[0].itens.filter(filtroColetar));
-      dados.entregar = unicos(res[1].itens.filter(filtroEntregar));
+      dados.entregar = ordenarEntrega(unicos(res[1].itens.filter(filtroEntregar)));
       desenhar();
     }).catch(function () { /* fica com os dados da tela inicial */ });
   }
@@ -3421,8 +3435,19 @@
         '<label class="botao grande largo">' + ICONES.importar + 'Escolher relatório do USE' +
           '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-arquivo></label>' +
       '</div>' +
-      '<div class="resultado-importar"></div>';
+      '<div class="resultado-importar"></div>' +
+      // v3.10: o relatório geral do USE traz também os arquivos excluídos, sem nenhuma marca. Este segundo
+      // relatório (só os excluídos) tira esses arquivos do Rastreia e impede que voltem nas próximas importações.
+      '<h3 class="titulo-excluidos-use">Arquivos excluídos no USE</h3>' +
+      '<p class="descricao">O relatório de transferências do USE traz também os arquivos excluídos, sem avisar. Importe aqui o relatório de <b>excluídos</b>: ' +
+        'esses arquivos saem do Rastreia e não voltam nas próximas importações. Faça isso <b>antes</b> do relatório geral.</p>' +
+      '<div class="cartao">' +
+        '<label class="botao grande largo secundario">' + ICONES.lixeira + 'Escolher relatório de excluídos' +
+          '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-arquivo-excluidos></label>' +
+      '</div>' +
+      '<div class="resultado-excluidos"></div>';
 
+    ligarImportarExcluidos(el);
     const area = el.querySelector('.resultado-importar');
     let itens = null;
     let nomeArquivo = '';
@@ -3507,6 +3532,133 @@
         if (!itens.length) throw new Error('Não encontrei transferências neste arquivo. Confira se é o "Relatório de Transferência" do USE.');
         area.innerHTML = carregandoHtml('Conferindo ' + itens.length + ' transferência(s) com o Rastreia...');
         desenhar(await chamar('importarUSE', { itens: itens, gravar: false }));
+      } catch (erro) {
+        area.innerHTML = '<div class="mensagem erro">' + esc(erro.message) + '</div>';
+      }
+    };
+  }
+
+  /**
+   * v3.10: relatório de EXCLUÍDOS do USE (mesmo modelo do relatório de transferências).
+   * Usa ações que o servidor já tem, sem mudar o Apps Script:
+   * 1. importarUSE (prévia) diz quais arquivos já estão no Rastreia, quais já foram excluídos e quais são novos;
+   * 2. os novos entram rapidinho (importarUSE gravando só eles) para poderem ir para a aba de excluídos;
+   * 3. excluirLote tira todos, com o motivo "Excluído no USE". Daí em diante a importação geral não traz de volta.
+   * Pode repetir o mesmo relatório sem problema: o que já foi excluído é só ignorado.
+   */
+  function ligarImportarExcluidos(el) {
+    const area = el.querySelector('.resultado-excluidos');
+    const MOTIVO = 'Excluído no USE (relatório de excluídos).';
+    const LIMITE_LOTE = 150;
+    let nomeArquivo = '';
+
+    const tabela = function (lista, coluna, valor) {
+      if (!lista.length) return '';
+      return '<table class="tabela"><thead><tr><th>Arquivo</th><th>Origem → destino</th><th>Lançamento</th><th>' + esc(coluna) + '</th></tr></thead><tbody>' +
+        lista.slice(0, 300).map(function (i) {
+          return '<tr><td data-rotulo="Arquivo"><b>' + esc(i.arquivo) + '</b></td>' +
+            '<td data-rotulo="Origem → destino">' + esc(i.origem_id ? nomeLojaCurto(i.origem_id) : 'Loja ' + (i.origem_num || i.origem || '?')) + ' → ' +
+              esc(i.destino_id ? nomeLojaCurto(i.destino_id) : 'Loja ' + (i.destino_num || i.destino || '?')) + '</td>' +
+            '<td data-rotulo="Lançamento">' + esc(data(i.lancamento || i.criado_em) || '—') + '</td>' +
+            '<td data-rotulo="' + esc(coluna) + '">' + esc(valor(i)) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        (lista.length > 300 ? '<p class="descricao pequena">Mostrando 300 de ' + lista.length + '.</p>' : '');
+    };
+    const bloco = function (titulo, lista, classe, texto, coluna, valor, aberto) {
+      if (!lista.length) return '';
+      return '<details class="cartao bloco-importar ' + classe + '"' + (aberto ? ' open' : '') + '><summary><b>' + esc(titulo) + ' (' + lista.length + ')</b></summary>' +
+        (texto ? '<p class="descricao">' + texto + '</p>' : '') + tabela(lista, coluna, valor) + '</details>';
+    };
+    const situacao = function (i) { return (NOMES_STATUS[i.status] || {}).titulo || i.motivo || '—'; };
+
+    /** Separa o resultado da prévia do importarUSE no que interessa aqui. */
+    const separar = function (r) {
+      const t = r.totais || {};
+      ['novos', 'existentes', 'excluidos', 'entregar', 'ignorados', 'problemas'].forEach(function (k) {
+        if (t[k] !== undefined && t[k] > (r[k] || []).length) {
+          throw new Error('Relatório grande demais para conferir de uma vez. Gere o relatório de excluídos de um período menor.');
+        }
+      });
+      const existentes = r.existentes || [];
+      return {
+        novos: r.novos || [],
+        // no Rastreia e ainda não entregues (inclui os que o USE diria que foram baixados)
+        ativos: existentes.filter(function (i) { return i.status !== 'ENTREGUE'; }).concat(r.entregar || []),
+        entregues: existentes.filter(function (i) { return i.status === 'ENTREGUE'; }),
+        jaExcluidos: r.excluidos || [],
+        ignorados: r.ignorados || [],
+        problemas: r.problemas || []
+      };
+    };
+
+    const desenhar = function (itens, g) {
+      const excluir = g.ativos.concat(g.novos);
+      area.innerHTML =
+        '<div class="mensagem ' + (excluir.length ? 'aviso' : 'info') + '">Relatório <b>' + esc(nomeArquivo) + '</b>: ' + itens.length + ' arquivo(s) excluído(s) no USE. ' +
+          (excluir.length ? '<b>' + excluir.length + ' vão sair do Rastreia.</b>' : 'Nada para excluir no Rastreia.') + '</div>' +
+        (excluir.length ? '<div class="barra-acoes"><button type="button" class="botao perigo" data-excluir-use>' + ICONES.lixeira + 'Excluir ' + excluir.length + ' arquivo(s)</button>' +
+          '<button type="button" class="botao secundario" data-cancelar-excluidos>Cancelar</button></div>' : '') +
+        bloco('Estão no Rastreia (serão excluídos)', g.ativos, 'problemas', 'Saem de todas as listas e painéis. O histórico fica guardado.', 'Situação no Rastreia', situacao, true) +
+        bloco('Ainda não estão no Rastreia (serão bloqueados)', g.novos, 'problemas', 'Ficam registrados como excluídos, para a importação geral não trazer.', 'Peças', function (i) { return i.pecas || '—'; }, true) +
+        bloco('Entregues no Rastreia: confira', g.entregues, 'aviso', 'Excluídos no USE, mas já marcados como entregues no Rastreia. Não serão excluídos. Confira e, se for o caso, exclua pela tela Transferências.', 'Situação no Rastreia', situacao, true) +
+        bloco('Problemas', g.problemas, 'problemas', 'Confira o cadastro das lojas.', 'Observação', function (i) { return i.motivo || '—'; }, true) +
+        bloco('Já excluídos do Rastreia', g.jaExcluidos, '', 'Não mudam nada.', 'Observação', function (i) { return i.motivo || 'Excluído'; }, false) +
+        bloco('Ignorados', g.ignorados, '', 'Já baixados no USE e que nunca entraram no Rastreia. A importação geral também não traz.', 'Observação', function (i) { return i.motivo || '—'; }, false);
+
+      const bCancelar = area.querySelector('[data-cancelar-excluidos]');
+      if (bCancelar) bCancelar.onclick = function () { area.innerHTML = ''; };
+      const bExcluir = area.querySelector('[data-excluir-use]');
+      if (!bExcluir) return;
+      bExcluir.onclick = async function () {
+        if (!confirm('Excluir ' + excluir.length + ' arquivo(s) do Rastreia?\nMotivo: ' + MOTIVO)) return;
+        bExcluir.disabled = true;
+        bExcluir.innerHTML = '<div class="girando mini"></div>Excluindo...';
+        const erros = [];
+        let excluidos = 0;
+        try {
+          // 1. os que ainda não estão no Rastreia entram primeiro (só eles), para poderem ser excluídos
+          if (g.novos.length) {
+            const novos = {};
+            g.novos.forEach(function (i) { novos[String(i.arquivo)] = true; });
+            await chamar('importarUSE', { itens: itens.filter(function (i) { return novos[String(i.arquivo)]; }), gravar: true });
+          }
+          // 2. exclui em lotes de até 150
+          const arquivos = excluir.map(function (i) { return String(i.arquivo); })
+            .filter(function (a, n, todos) { return todos.indexOf(a) === n; });
+          for (let n = 0; n < arquivos.length; n += LIMITE_LOTE) {
+            const parte = arquivos.slice(n, n + LIMITE_LOTE);
+            const r = await chamar('excluirLote', { arquivos: parte, motivo: MOTIVO });
+            const comErro = (r.erros || []).length;
+            excluidos += parte.length - comErro;
+            (r.erros || []).forEach(function (e) { erros.push(e); });
+          }
+        } catch (erro) {
+          area.insertAdjacentHTML('afterbegin', '<div class="mensagem erro">' + esc(erro.message) +
+            ' Importe o mesmo relatório de excluídos de novo: o que já foi feito é ignorado e o resto é concluído.</div>');
+          bExcluir.disabled = false;
+          bExcluir.innerHTML = ICONES.lixeira + 'Tentar de novo';
+          return;
+        }
+        toast(excluidos + ' arquivo(s) excluído(s) do Rastreia.', erros.length > 0);
+        area.innerHTML = '<div class="mensagem ok"><b>Pronto:</b> ' + excluidos + ' arquivo(s) excluído(s) do Rastreia. A importação do USE não vai trazê-los de volta.</div>' +
+          (erros.length ? '<div class="mensagem aviso"><b>Não foram excluídos:</b><ul class="lista-avisos">' + erros.map(function (e) {
+            return '<li><b>' + esc(e.arquivo) + ':</b> ' + esc(e.erro) + '</li>'; }).join('') + '</ul></div>' : '') +
+          bloco('Entregues no Rastreia: confira', g.entregues, 'aviso', 'Não foram excluídos. Confira e, se for o caso, exclua pela tela Transferências.', 'Situação no Rastreia', situacao, true);
+      };
+    };
+
+    el.querySelector('[data-arquivo-excluidos]').onchange = async function (e) {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      nomeArquivo = f.name;
+      area.innerHTML = carregandoHtml('Lendo o relatório de excluídos...');
+      try {
+        if (!/\.xlsx$/i.test(f.name)) throw new Error('Escolha o relatório exportado em Excel (.xlsx).');
+        const itens = Xlsx.relatorioUSE(await Xlsx.ler(f));
+        if (!itens.length) throw new Error('Não encontrei transferências neste arquivo. Confira se é o relatório de excluídos do USE.');
+        area.innerHTML = carregandoHtml('Conferindo ' + itens.length + ' arquivo(s) com o Rastreia...');
+        desenhar(itens, separar(await chamar('importarUSE', { itens: itens, gravar: false })));
       } catch (erro) {
         area.innerHTML = '<div class="mensagem erro">' + esc(erro.message) + '</div>';
       }
